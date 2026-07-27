@@ -91,6 +91,7 @@ export interface PoseFrame {
 }
 
 export interface GarmentAppearance {
+  sizeScale: number;
   baseColor: string;
   stripeColors: [string, string, string];
   stripeColorCount: 1 | 2 | 3;

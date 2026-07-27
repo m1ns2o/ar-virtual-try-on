@@ -360,6 +360,14 @@ button:focus-visible, a:focus-visible, input:focus-visible, [tabindex]:focus-vis
 .color-swatch:hover { transform: scale(1.1); }
 .pattern-controls { margin-top: 18px; padding: 13px 14px; border: 1px solid rgba(25,30,22,.09); border-radius: 14px; background: rgba(255,255,255,.36); }
 .pattern-controls-first { margin: 0 0 16px; }
+.fit-controls { margin-bottom: 12px; padding: 12px 14px 10px; border: 1px solid rgba(25,30,22,.09); border-radius: 14px; background: linear-gradient(135deg, rgba(237,245,229,.72), rgba(255,255,255,.42)); }
+.garment-size-control { display: grid; gap: 7px; }
+.garment-size-heading { display: flex; align-items: center; justify-content: space-between; color: #56604f; font-size: 9px; font-weight: 800; }
+.garment-size-heading output { color: #3e5729; font: 800 10px/1 ui-monospace, monospace; }
+.garment-size-control input { width: 100%; height: 24px; margin: 0; accent-color: #739e49; cursor: pointer; }
+.garment-size-scale { display: grid; grid-template-columns: repeat(3, 1fr); color: #8a9085; font-size: 7px; font-weight: 700; }
+.garment-size-scale span:nth-child(2) { text-align: center; }
+.garment-size-scale span:last-child { text-align: right; }
 .outfit-slot { margin-top: 14px; }
 .outfit-slot.disabled { opacity: .48; }
 .slot-heading { width: 100%; padding: 0 0 7px; border: 0; background: transparent; color: #4f5849; font-size: 10px; font-weight: 800; text-align: left; cursor: pointer; }

@@ -21,6 +21,10 @@ export const ko = {
   panel: {
     garments: "의상 선택",
     styling: "색상 및 패턴",
+    garmentSize: "옷 크기",
+    sizeSmall: "작게",
+    sizeDefault: "기본",
+    sizeLarge: "크게",
     baseColor: "기본색",
     hex: "HEX",
     recent: "최근 사용한 색상",

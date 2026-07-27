@@ -1,5 +1,14 @@
 import type { GarmentAppearance, GarmentDefinition } from "../types/pose";
 
+export const GARMENT_SIZE_MIN = 0.85;
+export const GARMENT_SIZE_MAX = 1.15;
+export const GARMENT_SIZE_STEP = 0.01;
+
+export function normalizeGarmentSize(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return 1;
+  return Math.min(GARMENT_SIZE_MAX, Math.max(GARMENT_SIZE_MIN, value));
+}
+
 export const GARMENTS: GarmentDefinition[] = [
   {
     id: "mh-polo-shirt",
@@ -138,6 +147,7 @@ export const GARMENTS: GarmentDefinition[] = [
 
 export function createDefaultAppearance(definition: GarmentDefinition): GarmentAppearance {
   return {
+    sizeScale: 1,
     baseColor: definition.defaultBaseColor,
     stripeColors: [definition.defaultStripeColor, "#e7b44a", "#6f8fb3"],
     stripeColorCount: 1,

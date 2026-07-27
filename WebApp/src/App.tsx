@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CameraStage } from "./components/CameraStage";
 import { ControlPanel } from "./components/ControlPanel";
 import { StatusPill } from "./components/StatusPill";
-import { createDefaultAppearance, findGarment, GARMENTS } from "./data/garments";
+import { createDefaultAppearance, findGarment, GARMENTS, normalizeGarmentSize } from "./data/garments";
 import { usePoseTracker } from "./hooks/usePoseTracker";
 import { ko } from "./i18n/ko";
 import { captureTryOn, saveCapture } from "./lib/capture";
@@ -45,6 +45,7 @@ function readAppearances(): Record<string, GarmentAppearance> {
       defaults[garment.id] = {
         ...defaults[garment.id],
         ...saved,
+        sizeScale: normalizeGarmentSize(saved.sizeScale),
         stripeColors,
         stripeColorCount: saved.stripeColorCount === 3 ? 3 : saved.stripeColorCount === 2 ? 2 : 1,
         pattern: saved.pattern ?? (saved.stripeEnabled ? "stripes" : "none"),

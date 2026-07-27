@@ -1,6 +1,12 @@
 import { memo, useEffect, useMemo, useState } from "react";
 
-import { GARMENTS } from "../data/garments";
+import {
+  GARMENT_SIZE_MAX,
+  GARMENT_SIZE_MIN,
+  GARMENT_SIZE_STEP,
+  GARMENTS,
+  normalizeGarmentSize,
+} from "../data/garments";
 import { ko } from "../i18n/ko";
 import { normalizeHex } from "../lib/color";
 import type { GarmentAppearance, GarmentDefinition } from "../types/pose";
@@ -72,9 +78,28 @@ export const ControlPanel = memo(function ControlPanel({
 
       <section className="panel-section style-section" aria-labelledby="style-title">
         <div className="section-heading"><div><span className="section-kicker">02</span><h2 id="style-title">{selected.shortName} {ko.panel.styling}</h2></div><button type="button" className="text-button reset-button" onClick={onReset}>↺ {ko.panel.reset}</button></div>
+        <div className="fit-controls">
+          <label className="garment-size-control">
+            <span className="garment-size-heading"><span>{ko.panel.garmentSize}</span><output>{Math.round(appearance.sizeScale * 100)}%</output></span>
+            <input
+              type="range"
+              min={GARMENT_SIZE_MIN}
+              max={GARMENT_SIZE_MAX}
+              step={GARMENT_SIZE_STEP}
+              value={appearance.sizeScale}
+              aria-label={ko.panel.garmentSize}
+              aria-valuetext={`${Math.round(appearance.sizeScale * 100)}%`}
+              onChange={(event) => onAppearanceChange({
+                ...appearance,
+                sizeScale: normalizeGarmentSize(Number(event.target.value)),
+              })}
+            />
+            <span className="garment-size-scale" aria-hidden="true"><span>{ko.panel.sizeSmall}</span><span>{ko.panel.sizeDefault}</span><span>{ko.panel.sizeLarge}</span></span>
+          </label>
+        </div>
         <div className="pattern-controls pattern-controls-first">
           <label><span>{ko.panel.pattern}</span><select value={appearance.pattern} onChange={(event) => onAppearanceChange({ ...appearance, pattern: event.target.value as GarmentAppearance["pattern"] })}><option value="none">없음</option><option value="stripes">줄무늬 선</option><option value="dots">도트</option></select></label>
-          {appearance.pattern === "stripes" && <><div className="stripe-color-count"><span>추가 선 색상</span>{([1, 2, 3] as const).map((count) => <button key={count} type="button" className={appearance.stripeColorCount === count ? "active" : ""} aria-pressed={appearance.stripeColorCount === count} onClick={() => onAppearanceChange({ ...appearance, stripeColorCount: count })}>{count}개</button>)}</div><div className="stripe-direction" role="group" aria-label={ko.panel.stripeDirection}>{(["horizontal", "vertical", "diagonal"] as const).map((direction) => <button key={direction} type="button" className={appearance.stripeDirection === direction ? "active" : ""} aria-pressed={appearance.stripeDirection === direction} onClick={() => onAppearanceChange({ ...appearance, stripeDirection: direction })}>{direction === "horizontal" ? "세로" : direction === "vertical" ? "가로" : "사선"}</button>)}</div><label className="stripe-slider"><span>{ko.panel.stripeWidth}</span><output>{appearance.stripeWidth}px</output><input type="range" min="6" max="60" value={appearance.stripeWidth} onChange={(event) => onAppearanceChange({ ...appearance, stripeWidth: Number(event.target.value) })} /></label></>}
+          {appearance.pattern === "stripes" && <><div className="stripe-color-count"><span>추가 선 색상</span>{([1, 2, 3] as const).map((count) => <button key={count} type="button" className={appearance.stripeColorCount === count ? "active" : ""} aria-pressed={appearance.stripeColorCount === count} onClick={() => onAppearanceChange({ ...appearance, stripeColorCount: count })}>{count}개</button>)}</div><div className="stripe-direction" role="group" aria-label={ko.panel.stripeDirection}>{(["horizontal", "vertical", "diagonal"] as const).map((direction) => <button key={direction} type="button" className={appearance.stripeDirection === direction ? "active" : ""} aria-pressed={appearance.stripeDirection === direction} onClick={() => onAppearanceChange({ ...appearance, stripeDirection: direction })}>{direction === "horizontal" ? "가로" : direction === "vertical" ? "세로" : "사선"}</button>)}</div><label className="stripe-slider"><span>{ko.panel.stripeWidth}</span><output>{appearance.stripeWidth}px</output><input type="range" min="6" max="60" value={appearance.stripeWidth} onChange={(event) => onAppearanceChange({ ...appearance, stripeWidth: Number(event.target.value) })} /></label></>}
           {appearance.pattern === "dots" && <label className="stripe-slider"><span>{ko.panel.dotSize}</span><output>{appearance.dotSize}px</output><input type="range" min="6" max="42" value={appearance.dotSize} onChange={(event) => onAppearanceChange({ ...appearance, dotSize: Number(event.target.value) })} /></label>}
         </div>
         <div className="color-tabs" role="tablist" aria-label="편집할 색상">

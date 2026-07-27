@@ -51,6 +51,8 @@ interface LoadedGarment {
   detailTexture: Texture | null;
 }
 
+type PatternAppearance = Omit<GarmentAppearance, "sizeScale">;
+
 const textureLoader = new TextureLoader();
 const gltfLoader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 
@@ -144,7 +146,7 @@ function disposeLoaded(loaded: LoadedGarment) {
   loaded.detailTexture?.dispose();
 }
 
-function patternTexture(appearance: GarmentAppearance): CanvasTexture {
+function patternTexture(appearance: PatternAppearance): CanvasTexture {
   const canvas = document.createElement("canvas");
   canvas.width = 256;
   canvas.height = 256;
@@ -249,12 +251,29 @@ function GarmentActor({ loaded, appearance, fit }: { loaded: LoadedGarment; appe
   const targetPosition = useMemo(() => new Vector3(), []);
   const targetScale = useMemo(() => new Vector3(), []);
   const anchorOffset = useMemo(() => new Vector3(), []);
+  const patternAppearance = useMemo<PatternAppearance>(() => ({
+    baseColor: appearance.baseColor,
+    stripeColors: appearance.stripeColors,
+    stripeColorCount: appearance.stripeColorCount,
+    pattern: appearance.pattern,
+    stripeWidth: appearance.stripeWidth,
+    stripeDirection: appearance.stripeDirection,
+    dotSize: appearance.dotSize,
+  }), [
+    appearance.baseColor,
+    appearance.dotSize,
+    appearance.pattern,
+    appearance.stripeColorCount,
+    appearance.stripeColors,
+    appearance.stripeDirection,
+    appearance.stripeWidth,
+  ]);
 
   useEffect(() => {
     patternRef.current?.dispose();
-    patternRef.current = appearance.pattern === "none" ? null : patternTexture(appearance);
+    patternRef.current = patternAppearance.pattern === "none" ? null : patternTexture(patternAppearance);
     loaded.materials.forEach((material) => {
-      material.color.set(appearance.pattern === "none" ? appearance.baseColor : "#ffffff");
+      material.color.set(patternAppearance.pattern === "none" ? patternAppearance.baseColor : "#ffffff");
       material.map = patternRef.current ?? loaded.baseTexture;
       material.normalMap = loaded.normalTexture;
       material.roughnessMap = loaded.detailTexture;
@@ -264,7 +283,7 @@ function GarmentActor({ loaded, appearance, fit }: { loaded: LoadedGarment; appe
       patternRef.current?.dispose();
       patternRef.current = null;
     };
-  }, [appearance, loaded]);
+  }, [loaded, patternAppearance]);
 
   useEffect(() => {
     if (!fit) return;
@@ -292,9 +311,9 @@ function GarmentActor({ loaded, appearance, fit }: { loaded: LoadedGarment; appe
     group.rotation.y = loaded.definition.rotationOffset[1];
     group.rotation.z = MathUtils.lerp(group.rotation.z, targetRotation, alpha);
     targetScale.set(
-      scalar * loaded.definition.scaleOffset[0],
-      scalar * loaded.definition.scaleOffset[1],
-      scalar * loaded.definition.scaleOffset[2],
+      scalar * loaded.definition.scaleOffset[0] * appearance.sizeScale,
+      scalar * loaded.definition.scaleOffset[1] * appearance.sizeScale,
+      scalar * loaded.definition.scaleOffset[2] * appearance.sizeScale,
     );
     anchorOffset
       .set(
