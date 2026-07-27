@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   createDefaultAppearance,
+  DEFAULT_LOWER_SIZE_SCALE,
   GARMENTS,
   GARMENT_SIZE_MAX,
   GARMENT_SIZE_MIN,
@@ -9,9 +10,10 @@ import {
 } from "./garments";
 
 describe("garment size appearance", () => {
-  it("starts every garment at its natural fitted size", () => {
+  it("starts lower garments slightly larger than other garments", () => {
     for (const garment of GARMENTS) {
-      expect(createDefaultAppearance(garment).sizeScale).toBe(1);
+      const expected = garment.slot === "lower" ? DEFAULT_LOWER_SIZE_SCALE : 1;
+      expect(createDefaultAppearance(garment).sizeScale).toBe(expected);
     }
   });
 
