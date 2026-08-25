@@ -17,7 +17,7 @@ interface Props {
   frame: PoseFrame;
   garments: Array<{ definition: GarmentDefinition; appearance: GarmentAppearance; fit: GarmentFit | null }>;
   onStart: () => void;
-  onCanvas: (canvas: HTMLCanvasElement) => void;
+  onCanvas: (canvas: HTMLCanvasElement, renderFrame: () => void) => void;
   onGarmentLoading: (loading: boolean) => void;
   onGarmentError: () => void;
 }
@@ -72,8 +72,13 @@ export function CameraStage({
               <span>{ko.guide.body}</span>
             </div>
           )}
-          <div className="local-performance" title="포즈 추론은 브라우저 안에서만 실행됩니다">
-            LOCAL · {frame.inferenceFps > 0 ? `${Math.round(frame.inferenceFps)} FPS` : "준비 중"}
+          <div
+            className="local-performance"
+            title={`포즈 입력 ${frame.inferenceSize} · 모델 ${Math.round(frame.inferenceLatencyMs)}ms`}
+          >
+            LOCAL · POSE {frame.inferenceFps > 0
+              ? `${Math.round(frame.inferenceFps)} FPS · ${Math.round(frame.inferenceRoundTripMs)}ms`
+              : "준비 중"}
           </div>
         </>
       ) : null}

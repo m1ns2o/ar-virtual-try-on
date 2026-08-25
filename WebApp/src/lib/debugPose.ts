@@ -28,6 +28,8 @@ export function createDebugPoseFrame(definition: GarmentDefinition): PoseFrame {
     fit: buildGarmentFit(points, definition),
     quality: "fitted",
     inferenceFps: 30,
+    inferenceLatencyMs: 0,
+    inferenceRoundTripMs: 0,
     inferenceSize: "debug",
   };
 }

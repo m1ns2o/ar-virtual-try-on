@@ -87,6 +87,8 @@ export interface PoseFrame {
   fit: GarmentFit | null;
   quality: PoseQuality;
   inferenceFps: number;
+  inferenceLatencyMs: number;
+  inferenceRoundTripMs: number;
   inferenceSize: string;
 }
 

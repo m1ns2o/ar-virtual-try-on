@@ -2,14 +2,15 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
 import type {
   NormalizedLandmark,
   PoseLandmarker,
-  PoseLandmarkerResult,
 } from "@mediapipe/tasks-vision";
 
 import { nextCameraIndex } from "../lib/cameraDevices";
 import { mapPacketLandmarks, type MediaFitMode } from "../lib/coordinates";
 import { evaluatePoseQuality, FitStabilizer } from "../lib/fit";
+import { runtimePerformanceProfile } from "../lib/performanceProfile";
 import { PoseFilter } from "../lib/poseFilter";
 import type { GarmentDefinition, MediaPipePosePacket, PoseFrame, PoseLandmark } from "../types/pose";
+import type { PoseWorkerRequest, PoseWorkerResponse } from "../types/poseWorker";
 
 export type TrackerPhase = "idle" | "requesting" | "loadingModel" | "running" | "error";
 export type TrackerErrorCode = "insecure" | "unsupported" | "denied" | "noCamera" | "camera" | "model";
@@ -26,24 +27,10 @@ const EMPTY_FRAME: PoseFrame = {
   fit: null,
   quality: "ready",
   inferenceFps: 0,
+  inferenceLatencyMs: 0,
+  inferenceRoundTripMs: 0,
   inferenceSize: "—",
 };
-
-function profile() {
-  const extended = navigator as Navigator & { deviceMemory?: number };
-  const coarse = window.matchMedia?.("(pointer: coarse)").matches ?? false;
-  const lowPower =
-    (navigator.hardwareConcurrency ?? 8) <= 4 ||
-    (extended.deviceMemory ?? 8) <= 4 ||
-    (coarse && Math.min(innerWidth, innerHeight) < 820);
-  return {
-    lowPower,
-    width: lowPower ? 720 : 1280,
-    height: lowPower ? 1280 : 720,
-    longEdge: lowPower ? 288 : 384,
-    interval: lowPower ? 50 : 33,
-  };
-}
 
 function isSupported() {
   if (!navigator.mediaDevices?.getUserMedia || typeof WebAssembly === "undefined") return false;
@@ -104,6 +91,7 @@ export function usePoseTracker({ videoRef, stageRef, definition }: Options) {
   const cameraIndexRef = useRef(0);
   const previewFitRef = useRef<MediaFitMode>("cover");
   const landmarkerRef = useRef<PoseLandmarker | null>(null);
+  const workerRef = useRef<Worker | null>(null);
   const rafRef = useRef(0);
   const sessionRef = useRef(0);
   const startingRef = useRef(false);
@@ -151,6 +139,8 @@ export function usePoseTracker({ videoRef, stageRef, definition }: Options) {
 
   const release = useCallback(() => {
     cancelAnimationFrame(rafRef.current);
+    workerRef.current?.terminate();
+    workerRef.current = null;
     try {
       landmarkerRef.current?.close();
     } catch {
@@ -187,7 +177,7 @@ export function usePoseTracker({ videoRef, stageRef, definition }: Options) {
       return;
     }
 
-    const device = profile();
+    const device = runtimePerformanceProfile();
     const video = videoRef.current;
     if (!video) {
       setErrorCode("camera");
@@ -205,9 +195,9 @@ export function usePoseTracker({ videoRef, stageRef, definition }: Options) {
           ...(selectedDeviceId
             ? { deviceId: { exact: selectedDeviceId } }
             : { facingMode: { ideal: "user" } }),
-          width: { ideal: device.width },
-          height: { ideal: device.height },
-          frameRate: { ideal: device.lowPower ? 24 : 30, max: 30 },
+          width: { ideal: device.cameraWidth },
+          height: { ideal: device.cameraHeight },
+          frameRate: { ideal: device.cameraFps, max: 30 },
         },
       });
       if (sessionRef.current !== session) {
@@ -241,26 +231,34 @@ export function usePoseTracker({ videoRef, stageRef, definition }: Options) {
     }
 
     setPhase("loadingModel");
+    const base = import.meta.env.BASE_URL;
+    const wasmPath = new URL(`${base}mediapipe/wasm`, location.origin).href;
+    const modelPath = new URL(`${base}models/pose_landmarker_lite.task`, location.origin).href;
+    let poseWorker: Worker | null = null;
     try {
-      const { FilesetResolver, PoseLandmarker } = await import("@mediapipe/tasks-vision");
-      const base = import.meta.env.BASE_URL;
-      const wasmPath = new URL(`${base}mediapipe/wasm`, location.origin).href;
-      const modelPath = new URL(`${base}models/pose_landmarker_lite.task`, location.origin).href;
-      const fileset = await FilesetResolver.forVisionTasks(wasmPath);
-      const landmarker = await PoseLandmarker.createFromOptions(fileset, {
-        baseOptions: { modelAssetPath: modelPath, delegate: "CPU" },
-        runningMode: "VIDEO",
-        numPoses: 1,
-        minPoseDetectionConfidence: 0.45,
-        minPosePresenceConfidence: 0.45,
-        minTrackingConfidence: 0.45,
-        outputSegmentationMasks: false,
-      });
+      if (typeof Worker !== "undefined" && typeof createImageBitmap === "function") {
+        poseWorker = new Worker(new URL("../workers/poseLandmarker.worker.ts", import.meta.url), { type: "module" });
+        workerRef.current = poseWorker;
+        await waitForPoseWorker(poseWorker, wasmPath, modelPath);
+      } else {
+        const { FilesetResolver, PoseLandmarker } = await import("@mediapipe/tasks-vision");
+        const fileset = await FilesetResolver.forVisionTasks(wasmPath);
+        landmarkerRef.current = await PoseLandmarker.createFromOptions(fileset, {
+          baseOptions: { modelAssetPath: modelPath, delegate: "CPU" },
+          runningMode: "VIDEO",
+          numPoses: 1,
+          minPoseDetectionConfidence: 0.45,
+          minPosePresenceConfidence: 0.45,
+          minTrackingConfidence: 0.45,
+          outputSegmentationMasks: false,
+        });
+      }
       if (sessionRef.current !== session) {
-        landmarker.close();
+        poseWorker?.terminate();
+        landmarkerRef.current?.close();
+        landmarkerRef.current = null;
         return;
       }
-      landmarkerRef.current = landmarker;
     } catch {
       if (sessionRef.current === session) {
         release();
@@ -284,28 +282,37 @@ export function usePoseTracker({ videoRef, stageRef, definition }: Options) {
     }
 
     let lastInferenceAt = 0;
-    let interval = device.interval;
-    let longEdge = device.longEdge;
+    let lastVideoTime = -1;
+    let interval = device.inferenceIntervalMs;
+    let longEdge = device.inferenceLongEdge;
     let durationEma = 0;
     let fastFrames = 0;
+    let inferenceInFlight = false;
     let fpsWindowStarted = performance.now();
     let fpsFrames = 0;
     let measuredFps = 0;
 
-    const publish = (result: PoseLandmarkerResult, timestampMs: number) => {
-      const landmarks = result.landmarks[0]?.map(cloneLandmark) ?? [];
+    const publish = (
+      landmarks: PoseLandmark[],
+      worldLandmarks: PoseLandmark[] | undefined,
+      timestampMs: number,
+      frameWidth: number,
+      frameHeight: number,
+      latencyMs: number,
+      roundTripMs: number,
+    ) => {
       const packet: MediaPipePosePacket | null =
         landmarks.length >= 33
           ? {
               version: 1,
               timestamp: timestampMs / 1000,
-              frameWidth: inferenceCanvas.width,
-              frameHeight: inferenceCanvas.height,
+              frameWidth,
+              frameHeight,
               displayRotationDegrees: 0,
               inputMirrored: false,
               previewMirrored: true,
               landmarks,
-              worldLandmarks: result.worldLandmarks[0]?.map(cloneLandmark),
+              worldLandmarks,
             }
           : null;
       const stageRect = stageRef.current?.getBoundingClientRect();
@@ -334,21 +341,82 @@ export function usePoseTracker({ videoRef, stageRef, definition }: Options) {
         fit,
         quality,
         inferenceFps: measuredFps,
-        inferenceSize: `${inferenceCanvas.width}×${inferenceCanvas.height}`,
+        inferenceLatencyMs: latencyMs,
+        inferenceRoundTripMs: roundTripMs,
+        inferenceSize: `${frameWidth}×${frameHeight}`,
       });
     };
 
+    const adaptInferenceBudget = (duration: number) => {
+      durationEma = durationEma === 0 ? duration : durationEma * 0.85 + duration * 0.15;
+      if (durationEma > 58) {
+        longEdge = 224;
+        interval = 67;
+        fastFrames = 0;
+      } else if (durationEma > 38) {
+        longEdge = Math.min(longEdge, 256);
+        interval = Math.max(device.inferenceIntervalMs, 50);
+        fastFrames = 0;
+      } else if (durationEma < 28) {
+        fastFrames += 1;
+        if (fastFrames >= 90) {
+          longEdge = device.inferenceLongEdge;
+          interval = device.inferenceIntervalMs;
+          fastFrames = 0;
+        }
+      } else {
+        fastFrames = 0;
+      }
+    };
+
+    if (poseWorker) {
+      poseWorker.onmessage = (event: MessageEvent<PoseWorkerResponse>) => {
+        if (sessionRef.current !== session) return;
+        const response = event.data;
+        if (response.type === "result") {
+          inferenceInFlight = false;
+          adaptInferenceBudget(response.durationMs);
+          publish(
+            response.landmarks,
+            response.worldLandmarks,
+            response.timestampMs,
+            response.frameWidth,
+            response.frameHeight,
+            response.durationMs,
+            performance.now() - response.timestampMs,
+          );
+        } else if (response.type === "error") {
+          inferenceInFlight = false;
+        }
+      };
+      poseWorker.onerror = () => {
+        if (sessionRef.current !== session) return;
+        release();
+        setErrorCode("model");
+        setPhase("error");
+      };
+    }
+
+    const scheduleInference = (callback: (now: number) => void) => {
+      rafRef.current = requestAnimationFrame(callback);
+    };
+
     const infer = (now: number) => {
-      if (sessionRef.current !== session || !landmarkerRef.current) return;
+      if (sessionRef.current !== session || (!poseWorker && !landmarkerRef.current)) return;
+      scheduleInference(infer);
       if (document.visibilityState !== "visible") {
-        rafRef.current = requestAnimationFrame(infer);
         return;
       }
-      if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || now - lastInferenceAt < interval) {
-        rafRef.current = requestAnimationFrame(infer);
+      if (
+        video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA ||
+        inferenceInFlight ||
+        video.currentTime === lastVideoTime ||
+        now - lastInferenceAt < interval
+      ) {
         return;
       }
       lastInferenceAt = now;
+      lastVideoTime = video.currentTime;
       const aspect = Math.max(0.1, video.videoWidth / Math.max(1, video.videoHeight));
       let inferenceWidth: number;
       let inferenceHeight: number;
@@ -359,43 +427,53 @@ export function usePoseTracker({ videoRef, stageRef, definition }: Options) {
         inferenceHeight = longEdge;
         inferenceWidth = Math.max(1, Math.round(longEdge * aspect));
       }
+      if (poseWorker) {
+        inferenceInFlight = true;
+        if (inferenceCanvas.width !== inferenceWidth) inferenceCanvas.width = inferenceWidth;
+        if (inferenceCanvas.height !== inferenceHeight) inferenceCanvas.height = inferenceHeight;
+        context.drawImage(video, 0, 0, inferenceWidth, inferenceHeight);
+        void createImageBitmap(inferenceCanvas).then((bitmap) => {
+          if (sessionRef.current !== session || workerRef.current !== poseWorker) {
+            bitmap.close();
+            inferenceInFlight = false;
+            return;
+          }
+          const request: PoseWorkerRequest = {
+            type: "frame",
+            bitmap,
+            timestampMs: now,
+            frameWidth: inferenceWidth,
+            frameHeight: inferenceHeight,
+          };
+          poseWorker.postMessage(request, [bitmap]);
+        }).catch(() => {
+          inferenceInFlight = false;
+        });
+        return;
+      }
+
       if (inferenceCanvas.width !== inferenceWidth) inferenceCanvas.width = inferenceWidth;
       if (inferenceCanvas.height !== inferenceHeight) inferenceCanvas.height = inferenceHeight;
-      context.drawImage(video, 0, 0, inferenceCanvas.width, inferenceCanvas.height);
+      context.drawImage(video, 0, 0, inferenceWidth, inferenceHeight);
       const startedAt = performance.now();
       try {
-        landmarkerRef.current.detectForVideo(inferenceCanvas, now, (result) => publish(result, now));
+        const result = landmarkerRef.current!.detectForVideo(inferenceCanvas, now);
+        const duration = performance.now() - startedAt;
+        publish(
+          result.landmarks[0]?.map(cloneLandmark) ?? [],
+          result.worldLandmarks[0]?.map(cloneLandmark),
+          now,
+          inferenceWidth,
+          inferenceHeight,
+          duration,
+          duration,
+        );
+        adaptInferenceBudget(duration);
       } catch {
         // Ignore a single malformed frame while the camera rotates or resizes.
       }
-      const duration = performance.now() - startedAt;
-      durationEma = durationEma === 0 ? duration : durationEma * 0.85 + duration * 0.15;
-      if (durationEma > 58) {
-        longEdge = 256;
-        interval = 67;
-        fastFrames = 0;
-      } else if (durationEma > 38) {
-        longEdge = Math.min(longEdge, 288);
-        interval = 50;
-        fastFrames = 0;
-      } else if (durationEma < 28) {
-        fastFrames += 1;
-        if (fastFrames >= 90) {
-          if (longEdge < 288) {
-            longEdge = Math.min(device.longEdge, 288);
-            interval = Math.max(device.interval, 50);
-          } else {
-            longEdge = device.longEdge;
-            interval = device.interval;
-          }
-          fastFrames = 0;
-        }
-      } else {
-        fastFrames = 0;
-      }
-      rafRef.current = requestAnimationFrame(infer);
     };
-    rafRef.current = requestAnimationFrame(infer);
+    scheduleInference(infer);
   }, [refreshCameraDevices, refreshPreviewFit, release, stageRef, videoRef]);
 
   const switchCamera = useCallback(async () => {
@@ -444,4 +522,30 @@ export function usePoseTracker({ videoRef, stageRef, definition }: Options) {
     cameraCount,
     switchingCamera,
   };
+}
+
+function waitForPoseWorker(worker: Worker, wasmPath: string, modelPath: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const timeout = window.setTimeout(() => finish(new Error("Pose worker initialization timed out.")), 20000);
+    const finish = (error?: Error) => {
+      window.clearTimeout(timeout);
+      worker.onmessage = null;
+      worker.onerror = null;
+      if (error) reject(error);
+      else resolve();
+    };
+    worker.onmessage = (event: MessageEvent<PoseWorkerResponse>) => {
+      if (event.data.type === "ready") finish();
+      if (event.data.type === "error") {
+        console.error("Pose worker initialization failed:", event.data.message);
+        finish(new Error(event.data.message));
+      }
+    };
+    worker.onerror = (event) => {
+      console.error("Pose worker failed to load:", event.message);
+      finish(new Error("Pose worker failed to load."));
+    };
+    const request: PoseWorkerRequest = { type: "init", wasmPath, modelPath };
+    worker.postMessage(request);
+  });
 }

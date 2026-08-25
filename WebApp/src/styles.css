@@ -490,6 +490,14 @@ button:focus-visible, a:focus-visible, input:focus-visible, [tabindex]:focus-vis
   .panel-scroll { padding-inline: 20px; }
 }
 
+@media (pointer: coarse) {
+  .status-pill,
+  .camera-switch-button,
+  .capture-button,
+  .alignment-message,
+  .local-performance { backdrop-filter: none; }
+}
+
 @media (max-width: 840px) {
   :root { --panel-width: 100%; }
   .app-shell { min-height: 100dvh; }

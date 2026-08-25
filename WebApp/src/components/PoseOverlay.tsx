@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
+import { runtimePerformanceProfile } from "../lib/performanceProfile";
 import { POSE_INDEX, type FilteredLandmark } from "../types/pose";
 
 interface Props {
@@ -25,13 +26,14 @@ const CONNECTIONS: Array<[number, number]> = [
 export function PoseOverlay({ points, visible }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0, ratio: 1 });
+  const performanceProfile = useMemo(runtimePerformanceProfile, []);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const updateSize = () => {
       const rect = canvas.getBoundingClientRect();
-      const ratio = Math.min(window.devicePixelRatio || 1, 2);
+      const ratio = performanceProfile.overlayDpr;
       const width = Math.max(1, Math.round(rect.width));
       const height = Math.max(1, Math.round(rect.height));
       const backingWidth = Math.max(1, Math.round(width * ratio));
@@ -52,7 +54,7 @@ export function PoseOverlay({ points, visible }: Props) {
       observer.disconnect();
       window.removeEventListener("resize", updateSize);
     };
-  }, []);
+  }, [performanceProfile.overlayDpr]);
 
   useEffect(() => {
     const canvas = canvasRef.current;

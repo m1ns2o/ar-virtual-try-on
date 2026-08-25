@@ -64,6 +64,7 @@ export function App() {
   const stageRef = useRef<HTMLElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const webglCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const renderGarmentFrameRef = useRef<(() => void) | null>(null);
   const [outfit, setOutfit] = useState<OutfitSelection>(() => ({
     upperId: firstGarment("upper", "outerwear"),
     lowerId: firstGarment("lower"),
@@ -129,8 +130,9 @@ export function App() {
     setAppearances((current) => ({ ...current, [selectedId]: createDefaultAppearance(definition) }));
   }, [definition, selectedId]);
 
-  const handleCanvas = useCallback((canvas: HTMLCanvasElement) => {
+  const handleCanvas = useCallback((canvas: HTMLCanvasElement, renderFrame: () => void) => {
     webglCanvasRef.current = canvas;
+    renderGarmentFrameRef.current = renderFrame;
   }, []);
   const handleGarmentLoading = useCallback((loading: boolean) => setGarmentLoading(loading), []);
   const handleGarmentError = useCallback(() => setToast(ko.errors.garment), []);
@@ -141,12 +143,14 @@ export function App() {
       !tracker.frame.fit ||
       !videoRef.current ||
       !webglCanvasRef.current ||
+      !renderGarmentFrameRef.current ||
       !stageRef.current
     ) {
       setToast(ko.capture.unavailable);
       return;
     }
     try {
+      renderGarmentFrameRef.current();
       const blob = await captureTryOn(videoRef.current, webglCanvasRef.current, stageRef.current);
       saveCapture(blob);
       setToast(ko.capture.saved);

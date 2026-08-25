@@ -5,6 +5,7 @@ import {
   BufferAttribute,
   CanvasTexture,
   Color,
+  DynamicDrawUsage,
   FrontSide,
   Group,
   LinearFilter,
@@ -24,11 +25,12 @@ import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.j
 import { deformGarmentPositions, type GeometryBounds } from "../lib/deform";
 import { buildGarmentModelFitFrame, type GarmentModelFitFrame } from "../lib/garmentFitFrame";
 import { resolveGarmentSurface } from "../lib/garmentSurface";
+import { runtimePerformanceProfile } from "../lib/performanceProfile";
 import type { GarmentAppearance, GarmentDefinition, GarmentFit } from "../types/pose";
 
 interface Props {
   garments: Array<{ definition: GarmentDefinition; appearance: GarmentAppearance; fit: GarmentFit | null }>;
-  onCanvas: (canvas: HTMLCanvasElement) => void;
+  onCanvas: (canvas: HTMLCanvasElement, renderFrame: () => void) => void;
   onLoadingChange: (loading: boolean) => void;
   onLoadError: () => void;
 }
@@ -110,6 +112,7 @@ async function loadGarment(definition: GarmentDefinition): Promise<LoadedGarment
     child.geometry.computeBoundingBox();
     if (!child.geometry.getAttribute("normal")) child.geometry.computeVertexNormals();
     const position = child.geometry.getAttribute("position") as BufferAttribute;
+    position.setUsage(DynamicDrawUsage);
     const rest = new Float32Array(position.array as ArrayLike<number>);
     const box = child.geometry.boundingBox!;
     bindings.push({
@@ -346,22 +349,53 @@ function GarmentLayer({ garment, onLoadingChange, onLoadError }: {
   return loaded ? <GarmentActor loaded={loaded} appearance={garment.appearance} fit={garment.fit} /> : null;
 }
 
+function RenderScheduler({ active, fps }: { active: boolean; fps: number }) {
+  const invalidate = useThree((state) => state.invalidate);
+
+  useEffect(() => {
+    invalidate();
+    if (!active) return;
+    let animationFrame = 0;
+    let lastRenderedAt = 0;
+    const interval = 1000 / fps;
+    const tick = (now: number) => {
+      if (now - lastRenderedAt >= interval) {
+        lastRenderedAt = now;
+        invalidate();
+      }
+      animationFrame = requestAnimationFrame(tick);
+    };
+    animationFrame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(animationFrame);
+  }, [active, fps, invalidate]);
+
+  return null;
+}
+
 export function GarmentScene(props: Props) {
   const background = useMemo(() => new Color("#000000"), []);
+  const performanceProfile = useMemo(runtimePerformanceProfile, []);
+  const active = props.garments.some((garment) => garment.fit);
   return (
     <Canvas
       className="garment-canvas"
       orthographic
       camera={{ position: [0, 0, 10], zoom: 100, near: 0.01, far: 100 }}
-      dpr={[1, 1.5]}
-      frameloop={props.garments.some((garment) => garment.fit) ? "always" : "demand"}
-      gl={{ alpha: true, antialias: true, preserveDrawingBuffer: true }}
-      onCreated={({ gl, scene }) => {
+      dpr={performanceProfile.renderDpr}
+      frameloop="demand"
+      gl={{
+        alpha: true,
+        antialias: performanceProfile.antialias,
+        preserveDrawingBuffer: false,
+        powerPreference: "high-performance",
+      }}
+      onCreated={({ gl, scene, camera }) => {
         gl.setClearColor(background, 0);
-        props.onCanvas(gl.domElement);
+        props.onCanvas(gl.domElement, () => gl.render(scene, camera));
         scene.background = null;
       }}
     >
+      <RenderScheduler active={active} fps={performanceProfile.renderFps} />
       <ambientLight intensity={1.35} />
       <directionalLight position={[1.5, 2.8, 5]} intensity={2.4} />
       <directionalLight position={[-2, 0.5, 3]} intensity={0.7} color="#d9f4e6" />
