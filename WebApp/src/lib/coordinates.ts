@@ -5,6 +5,15 @@ export interface ViewportSize {
   height: number;
 }
 
+export type MediaFitMode = "cover" | "contain";
+
+export interface MediaFitRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 export interface CoordinateTransform {
   frameWidth: number;
   frameHeight: number;
@@ -12,6 +21,29 @@ export interface CoordinateTransform {
   inputMirrored: boolean;
   previewMirrored: boolean;
   viewport: ViewportSize;
+  fitMode?: MediaFitMode;
+}
+
+export function fitMediaToViewport(
+  media: ViewportSize,
+  viewport: ViewportSize,
+  fitMode: MediaFitMode,
+): MediaFitRect {
+  const mediaWidth = Math.max(1, media.width);
+  const mediaHeight = Math.max(1, media.height);
+  const viewportWidth = Math.max(1, viewport.width);
+  const viewportHeight = Math.max(1, viewport.height);
+  const scale = fitMode === "contain"
+    ? Math.min(viewportWidth / mediaWidth, viewportHeight / mediaHeight)
+    : Math.max(viewportWidth / mediaWidth, viewportHeight / mediaHeight);
+  const width = mediaWidth * scale;
+  const height = mediaHeight * scale;
+  return {
+    x: (viewportWidth - width) * 0.5,
+    y: (viewportHeight - height) * 0.5,
+    width,
+    height,
+  };
 }
 
 function rotateNormalized(point: Vec2, degrees: 0 | 90 | 180 | 270): Vec2 {
@@ -37,18 +69,13 @@ export function mapNormalizedToStage(point: Vec2, transform: CoordinateTransform
   const frameHeight = Math.max(1, rotatedQuarterTurn ? transform.frameWidth : transform.frameHeight);
   const viewportWidth = Math.max(1, transform.viewport.width);
   const viewportHeight = Math.max(1, transform.viewport.height);
-  const imageAspect = frameWidth / frameHeight;
-  const viewportAspect = viewportWidth / viewportHeight;
-
-  let renderedWidth = viewportWidth;
-  let renderedHeight = viewportHeight;
-  if (imageAspect > viewportAspect) renderedWidth = viewportHeight * imageAspect;
-  else renderedHeight = viewportWidth / imageAspect;
-
-  const croppedX = (renderedWidth - viewportWidth) * 0.5;
-  const croppedY = (renderedHeight - viewportHeight) * 0.5;
-  const screenX = x * renderedWidth - croppedX;
-  const screenY = y * renderedHeight - croppedY;
+  const fitted = fitMediaToViewport(
+    { width: frameWidth, height: frameHeight },
+    { width: viewportWidth, height: viewportHeight },
+    transform.fitMode ?? "cover",
+  );
+  const screenX = fitted.x + x * fitted.width;
+  const screenY = fitted.y + y * fitted.height;
 
   return {
     x: (screenX / viewportWidth) * 2 - 1,
@@ -73,6 +100,7 @@ export function mapLandmarkToStage(
 export function mapPacketLandmarks(
   packet: MediaPipePosePacket,
   viewport: ViewportSize,
+  fitMode: MediaFitMode = "cover",
 ): StageLandmark[] {
   const transform: CoordinateTransform = {
     frameWidth: packet.frameWidth,
@@ -81,6 +109,7 @@ export function mapPacketLandmarks(
     inputMirrored: packet.inputMirrored,
     previewMirrored: packet.previewMirrored,
     viewport,
+    fitMode,
   };
   return packet.landmarks.map((landmark) => mapLandmarkToStage(landmark, transform));
 }

@@ -27,7 +27,7 @@ npm run build
 - 전면 카메라 미러링, object-cover 크롭, 화면 비율 좌표 보정
 - Unity 피팅 필터 규칙을 포팅한 신뢰도·스무딩·속도·이상치·누락 유지 처리
 - 어깨/팔/골반/무릎/발목을 이용한 의상 위치·크기·회전과 제한된 메시 변형
-- MakeHuman 의상 6종(5종 CC0, 1종 CC-BY)의 지연 로딩 Meshopt GLB
+- MakeHuman 의상 5종(CC0)의 지연 로딩 Meshopt GLB
 - 상의/원피스를 한 그룹에서 선택하고, 상의일 때만 하의를 선택적으로 레이어링
 - 의상별 HSV/HEX 색상, 최근 색상, 기본값 복원, 기본색과 최대 3개 선 색상을 반복하는 가로/세로/사선 줄무늬 및 도트 편집
 - 모바일 하단 시트/데스크톱 측면 패널, 권한·미지원·포즈 이탈 상태
@@ -64,6 +64,6 @@ GitHub Actions는 웹 소스가 바뀐 pull request와 main push에서 단위 �
 
 ## 라이선스
 
-의상 원본은 `Assets/ARCloset/MakeHuman/LICENSES.md`에 기록된 MakeHuman Community
-에셋입니다. 하이넥 반팔 원피스는 Elvaerwyn의 CC-BY 에셋이며 나머지 4종은
-CC0입니다. MediaPipe Tasks는 Apache-2.0, 앱 소스는 저장소 정책을 따릅니다.
+의상 원본은 `Assets/ARCloset/MakeHuman/LICENSES.md`에 기록된 CC0 MakeHuman
+Community 에셋입니다. MediaPipe Tasks는 Apache-2.0, 앱 소스는 저장소 정책을
+따릅니다.

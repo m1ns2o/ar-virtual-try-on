@@ -12,7 +12,6 @@ import { buildGarmentFit } from "./lib/fit";
 import type { GarmentAppearance, GarmentDefinition, PoseFrame } from "./types/pose";
 
 const APPEARANCE_KEY = "ibobom-appearances-v2";
-const RECENT_KEY = "ibobom-recent-colors-v1";
 type EditorSlot = "upper" | "lower";
 interface OutfitSelection { upperId: string; lowerId: string | null; }
 
@@ -57,16 +56,6 @@ function readAppearances(): Record<string, GarmentAppearance> {
   return defaults;
 }
 
-function readRecentColors(): string[] {
-  try {
-    const stored = JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]") as unknown;
-    if (Array.isArray(stored)) return stored.filter((value): value is string => typeof value === "string").slice(0, 5);
-  } catch {
-    // Invalid local preferences are safely ignored.
-  }
-  return ["#D9E6DF", "#7B3032", "#C65F4C", "#4D5150", "#E8C59B"];
-}
-
 function runningFit(frame: PoseFrame, definition: GarmentDefinition, phase: string) {
   return phase === "running" ? buildGarmentFit(frame.points, definition) : null;
 }
@@ -81,7 +70,6 @@ export function App() {
   }));
   const [editorSlot, setEditorSlot] = useState<EditorSlot>("upper");
   const [appearances, setAppearances] = useState(readAppearances);
-  const [recentColors, setRecentColors] = useState(readRecentColors);
   const [garmentLoading, setGarmentLoading] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const activeGarments = useMemo(() => {
@@ -117,16 +105,6 @@ export function App() {
     return () => window.clearTimeout(timeout);
   }, [appearances]);
   useEffect(() => {
-    const timeout = window.setTimeout(() => {
-      try {
-        localStorage.setItem(RECENT_KEY, JSON.stringify(recentColors));
-      } catch {
-        // The fitting experience remains usable when storage is unavailable or full.
-      }
-    }, 180);
-    return () => window.clearTimeout(timeout);
-  }, [recentColors]);
-  useEffect(() => {
     if (!toast) return;
     const timeout = window.setTimeout(() => setToast(null), 2600);
     return () => window.clearTimeout(timeout);
@@ -146,10 +124,6 @@ export function App() {
   const updateAppearance = useCallback((next: GarmentAppearance) => {
     setAppearances((current) => ({ ...current, [selectedId]: next }));
   }, [selectedId]);
-
-  const commitColor = useCallback((color: string) => {
-    setRecentColors((current) => [color, ...current.filter((value) => value !== color)].slice(0, 5));
-  }, []);
 
   const resetAppearance = useCallback(() => {
     setAppearances((current) => ({ ...current, [selectedId]: createDefaultAppearance(definition) }));
@@ -184,24 +158,40 @@ export function App() {
   return (
     <div className="app-shell">
       <header className="top-bar">
-        <a className="brand" href="/" aria-label={`${ko.appName} 홈`}>
-          <span className="brand-mark" aria-hidden="true">핏</span>
-          <span>
-            <strong>{ko.appName}</strong>
-            <small>3D VIRTUAL FITTING</small>
-          </span>
-        </a>
         <StatusPill phase={visiblePhase} quality={visibleFrame.quality} garmentLoading={garmentLoading} />
-        <button
-          type="button"
-          className="capture-button"
-          onClick={capture}
-          aria-disabled={visiblePhase !== "running" || !visibleFrame.fit || Boolean(debugFrame)}
-          title={ko.capture.action}
-        >
-          <span aria-hidden="true">◎</span>
-          {ko.capture.action}
-        </button>
+        <div className="top-actions">
+          <button
+            type="button"
+            className="camera-switch-button"
+            onClick={() => void tracker.switchCamera()}
+            disabled={Boolean(debugFrame) || visiblePhase !== "running" || tracker.cameraCount <= 1 || tracker.switchingCamera}
+            aria-label={`${ko.camera.switchAction}: 현재 카메라 ${tracker.cameraIndex}, 전체 ${tracker.cameraCount}`}
+            title={ko.camera.switchAction}
+          >
+            <span className="camera-switch-glyph" aria-hidden="true">
+              <svg className="camera-switch-camera" viewBox="0 0 28 24">
+                <path d="M8 8h2.2l1.5-2h4.6l1.5 2H20a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2Z" />
+                <circle cx="14" cy="13.5" r="3" />
+              </svg>
+              <svg className="camera-switch-flip" viewBox="0 0 28 24">
+                <path d="M4.5 8.5A10.5 10.5 0 0 1 22 5.5m-17.5 0v3h3" />
+                <path d="M23.5 15.5A10.5 10.5 0 0 1 6 18.5m17.5 0v-3h-3" />
+              </svg>
+            </span>
+            <span className="camera-switch-label">{ko.camera.switchLabel}</span>
+            <span className="camera-switch-count">{tracker.cameraIndex}/{tracker.cameraCount}</span>
+          </button>
+          <button
+            type="button"
+            className="capture-button"
+            onClick={capture}
+            aria-disabled={visiblePhase !== "running" || !visibleFrame.fit || Boolean(debugFrame)}
+            title={ko.capture.action}
+          >
+            <span className="capture-icon" aria-hidden="true">◎</span>
+            <span className="capture-label">{ko.capture.action}</span>
+          </button>
+        </div>
       </header>
 
       <div className="workspace">
@@ -226,11 +216,9 @@ export function App() {
           editorSlot={editorSlot}
           selected={definition}
           appearance={appearance}
-          recentColors={recentColors}
           onSelect={selectGarment}
           onEditorSlotChange={setEditorSlot}
           onAppearanceChange={updateAppearance}
-          onColorCommit={commitColor}
           onReset={resetAppearance}
         />
       </div>

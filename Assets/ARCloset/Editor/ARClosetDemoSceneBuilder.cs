@@ -27,7 +27,6 @@ namespace ARClosetEditor
             Material sweaterMaterial = CreateTexturedMaterial("M_MH_FishermanSweater", new Color(0.36f, 0.43f, 0.52f), MakeHumanFolder + "/FishermanSweater/shirt-knit.png");
             Material pantsMaterial = CreateTexturedMaterial("M_MH_WoolPants", new Color(0.20f, 0.24f, 0.30f), MakeHumanFolder + "/WoolPants/Pants_wool.png");
             Material flapperDressMaterial = CreateSolidMaterial("M_MH_FlapperDress", new Color(0.47f, 0.61f, 0.51f));
-            Material qipaoMaterial = CreateSolidMaterial("M_MH_ShortSleeveQipao", new Color(0.60f, 0.47f, 0.56f));
 
             GameObject poloPrefab = CreateMakeHumanPrefab(
                 "PF_MH_PoloShirt",
@@ -57,21 +56,12 @@ namespace ARClosetEditor
                 new Vector3(0f, 0.03f, 0f),
                 FrontFacingEuler,
                 Vector3.one * 0.22f);
-            GameObject qipaoPrefab = CreateMakeHumanPrefab(
-                "PF_MH_ShortSleeveQipao",
-                MakeHumanFolder + "/ShortSleeveQipao/westernized_quipoa.obj",
-                qipaoMaterial,
-                new Vector3(0f, 0.03f, 0f),
-                FrontFacingEuler,
-                Vector3.one * 0.22f);
-
             GarmentCatalog catalog = LoadOrCreateCatalog();
             catalog.garments.Clear();
             catalog.garments.Add(CreateGarmentDefinition("mh-polo-shirt", "MakeHuman Polo Shirt", GarmentSlot.Upper, poloPrefab));
             catalog.garments.Add(CreateGarmentDefinition("mh-fisherman-sweater", "MakeHuman Fisherman Sweater", GarmentSlot.Upper, sweaterPrefab));
             catalog.garments.Add(CreateGarmentDefinition("mh-wool-pants", "MakeHuman Wool Pants", GarmentSlot.Lower, pantsPrefab));
             catalog.garments.Add(CreateGarmentDefinition("mh-flapper-dress", "MakeHuman Short-Sleeve Flapper Dress", GarmentSlot.OnePiece, flapperDressPrefab));
-            catalog.garments.Add(CreateGarmentDefinition("mh-short-sleeve-qipao", "MakeHuman High-Neck Short-Sleeve Dress", GarmentSlot.OnePiece, qipaoPrefab));
             EditorUtility.SetDirty(catalog);
             AssetDatabase.SaveAssets();
             GarmentDefinition initialGarment = catalog.garments.Count > 0 ? catalog.garments[0] : null;
@@ -504,11 +494,6 @@ namespace ARClosetEditor
                     definition.author = "Aethelraed_Unraed";
                     definition.sourceUrl = "https://static.makehumancommunity.org/assets/assetpacks/dress01.html";
                     break;
-                case "mh-short-sleeve-qipao":
-                    definition.author = "Elvaerwyn";
-                    definition.license = "CC-BY";
-                    definition.sourceUrl = "http://www.makehumancommunity.org/node/1526";
-                    break;
             }
         }
 
@@ -530,12 +515,6 @@ namespace ARClosetEditor
                     definition.fitAnchorOffset = new Vector2(0f, 0.06f);
                     definition.fitWidthMultiplier = 1.08f;
                     definition.fitHeightMultiplier = 1.03f;
-                    definition.fitVerticalBias = 0.01f;
-                    break;
-                case "mh-short-sleeve-qipao":
-                    definition.fitAnchorOffset = new Vector2(0f, 0.06f);
-                    definition.fitWidthMultiplier = 1.04f;
-                    definition.fitHeightMultiplier = 1.02f;
                     definition.fitVerticalBias = 0.01f;
                     break;
                 case "mh-wool-pants":

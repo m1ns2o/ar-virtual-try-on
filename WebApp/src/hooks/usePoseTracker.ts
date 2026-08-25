@@ -5,7 +5,8 @@ import type {
   PoseLandmarkerResult,
 } from "@mediapipe/tasks-vision";
 
-import { mapPacketLandmarks } from "../lib/coordinates";
+import { nextCameraIndex } from "../lib/cameraDevices";
+import { mapPacketLandmarks, type MediaFitMode } from "../lib/coordinates";
 import { evaluatePoseQuality, FitStabilizer } from "../lib/fit";
 import { PoseFilter } from "../lib/poseFilter";
 import type { GarmentDefinition, MediaPipePosePacket, PoseFrame, PoseLandmark } from "../types/pose";
@@ -95,7 +96,13 @@ export function usePoseTracker({ videoRef, stageRef, definition }: Options) {
   const [phase, setPhase] = useState<TrackerPhase>("idle");
   const [errorCode, setErrorCode] = useState<TrackerErrorCode | null>(null);
   const [frame, setFrame] = useState<PoseFrame>(EMPTY_FRAME);
+  const [cameraIndex, setCameraIndex] = useState(0);
+  const [cameraCount, setCameraCount] = useState(0);
+  const [switchingCamera, setSwitchingCamera] = useState(false);
   const streamRef = useRef<MediaStream | null>(null);
+  const cameraDeviceIdRef = useRef<string | null>(null);
+  const cameraIndexRef = useRef(0);
+  const previewFitRef = useRef<MediaFitMode>("cover");
   const landmarkerRef = useRef<PoseLandmarker | null>(null);
   const rafRef = useRef(0);
   const sessionRef = useRef(0);
@@ -109,6 +116,38 @@ export function usePoseTracker({ videoRef, stageRef, definition }: Options) {
     definitionRef.current = definition;
     fitRef.current.reset();
   }, [definition]);
+
+  const refreshPreviewFit = useCallback(() => {
+    const objectFit = videoRef.current ? window.getComputedStyle(videoRef.current).objectFit : "cover";
+    previewFitRef.current = objectFit === "contain" ? "contain" : "cover";
+  }, [videoRef]);
+
+  useEffect(() => {
+    refreshPreviewFit();
+    window.addEventListener("resize", refreshPreviewFit);
+    return () => window.removeEventListener("resize", refreshPreviewFit);
+  }, [refreshPreviewFit]);
+
+  const refreshCameraDevices = useCallback(async (stream = streamRef.current) => {
+    if (!navigator.mediaDevices?.enumerateDevices) return [];
+    try {
+      const devices = (await navigator.mediaDevices.enumerateDevices()).filter(
+        (device) => device.kind === "videoinput",
+      );
+      const activeDeviceId = stream?.getVideoTracks()[0]?.getSettings().deviceId;
+      const activeIndex = activeDeviceId ? devices.findIndex((device) => device.deviceId === activeDeviceId) : -1;
+      const resolvedIndex = activeIndex >= 0
+        ? activeIndex
+        : Math.min(cameraIndexRef.current, Math.max(0, devices.length - 1));
+      cameraIndexRef.current = resolvedIndex;
+      setCameraIndex(resolvedIndex);
+      setCameraCount(devices.length);
+      if (activeDeviceId) cameraDeviceIdRef.current = activeDeviceId;
+      return devices;
+    } catch {
+      return [];
+    }
+  }, []);
 
   const release = useCallback(() => {
     cancelAnimationFrame(rafRef.current);
@@ -159,10 +198,13 @@ export function usePoseTracker({ videoRef, stageRef, definition }: Options) {
 
     setPhase("requesting");
     try {
+      const selectedDeviceId = cameraDeviceIdRef.current;
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: false,
         video: {
-          facingMode: { ideal: "user" },
+          ...(selectedDeviceId
+            ? { deviceId: { exact: selectedDeviceId } }
+            : { facingMode: { ideal: "user" } }),
           width: { ideal: device.width },
           height: { ideal: device.height },
           frameRate: { ideal: device.lowPower ? 24 : 30, max: 30 },
@@ -176,6 +218,8 @@ export function usePoseTracker({ videoRef, stageRef, definition }: Options) {
       video.srcObject = stream;
       await waitForVideo(video);
       await video.play();
+      refreshPreviewFit();
+      await refreshCameraDevices(stream);
       stream.getVideoTracks()[0]?.addEventListener(
         "ended",
         () => {
@@ -267,7 +311,11 @@ export function usePoseTracker({ videoRef, stageRef, definition }: Options) {
       const stageRect = stageRef.current?.getBoundingClientRect();
       const mapped =
         packet && stageRect
-          ? mapPacketLandmarks(packet, { width: stageRect.width, height: stageRect.height })
+          ? mapPacketLandmarks(
+              packet,
+              { width: stageRect.width, height: stageRect.height },
+              previewFitRef.current,
+            )
           : Array.from({ length: 33 }, () => null);
       const filtered = filterRef.current.update(mapped, timestampMs);
       const fit = fitRef.current.update(filtered, definitionRef.current, timestampMs);
@@ -348,7 +396,35 @@ export function usePoseTracker({ videoRef, stageRef, definition }: Options) {
       rafRef.current = requestAnimationFrame(infer);
     };
     rafRef.current = requestAnimationFrame(infer);
-  }, [release, stageRef, videoRef]);
+  }, [refreshCameraDevices, refreshPreviewFit, release, stageRef, videoRef]);
+
+  const switchCamera = useCallback(async () => {
+    if (startingRef.current || switchingCamera) return;
+    setSwitchingCamera(true);
+    try {
+      const devices = await refreshCameraDevices();
+      if (devices.length <= 1) return;
+      const activeDeviceId = streamRef.current?.getVideoTracks()[0]?.getSettings().deviceId;
+      const activeIndex = activeDeviceId
+        ? devices.findIndex((device) => device.deviceId === activeDeviceId)
+        : cameraIndexRef.current;
+      const nextIndex = nextCameraIndex(activeIndex, devices.length);
+      cameraIndexRef.current = nextIndex;
+      cameraDeviceIdRef.current = devices[nextIndex].deviceId;
+      setCameraIndex(nextIndex);
+      await start();
+    } finally {
+      setSwitchingCamera(false);
+    }
+  }, [refreshCameraDevices, start, switchingCamera]);
+
+  useEffect(() => {
+    const mediaDevices = navigator.mediaDevices;
+    if (!mediaDevices?.addEventListener) return;
+    const handleDeviceChange = () => void refreshCameraDevices();
+    mediaDevices.addEventListener("devicechange", handleDeviceChange);
+    return () => mediaDevices.removeEventListener("devicechange", handleDeviceChange);
+  }, [refreshCameraDevices]);
 
   useEffect(
     () => () => {
@@ -358,5 +434,14 @@ export function usePoseTracker({ videoRef, stageRef, definition }: Options) {
     [release],
   );
 
-  return { phase, errorCode, frame, start };
+  return {
+    phase,
+    errorCode,
+    frame,
+    start,
+    switchCamera,
+    cameraIndex,
+    cameraCount,
+    switchingCamera,
+  };
 }

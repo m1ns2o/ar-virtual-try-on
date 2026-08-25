@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 
 import {
   GARMENT_SIZE_MAX,
@@ -8,10 +8,9 @@ import {
   normalizeGarmentSize,
 } from "../data/garments";
 import { ko } from "../i18n/ko";
-import { normalizeHex } from "../lib/color";
 import type { GarmentAppearance, GarmentDefinition } from "../types/pose";
+import { ColorPresetPicker } from "./ColorPresetPicker";
 import { GarmentCarousel } from "./GarmentCarousel";
-import { HsvColorPicker } from "./HsvColorPicker";
 
 type EditorSlot = "upper" | "lower";
 interface Outfit { upperId: string; lowerId: string | null; }
@@ -20,11 +19,9 @@ interface Props {
   editorSlot: EditorSlot;
   selected: GarmentDefinition;
   appearance: GarmentAppearance;
-  recentColors: string[];
   onSelect: (garment: GarmentDefinition) => void;
   onEditorSlotChange: (slot: EditorSlot) => void;
   onAppearanceChange: (appearance: GarmentAppearance) => void;
-  onColorCommit: (color: string) => void;
   onReset: () => void;
 }
 
@@ -33,7 +30,7 @@ const lowerGarments = GARMENTS.filter((garment) => garment.slot === "lower");
 type ColorTarget = "base" | 0 | 1 | 2;
 
 export const ControlPanel = memo(function ControlPanel({
-  outfit, editorSlot, selected, appearance, recentColors, onSelect, onEditorSlotChange, onAppearanceChange, onColorCommit, onReset,
+  outfit, editorSlot, selected, appearance, onSelect, onEditorSlotChange, onAppearanceChange, onReset,
 }: Props) {
   const [colorTarget, setColorTarget] = useState<ColorTarget>("base");
   const visibleStripeColors = appearance.pattern === "stripes" ? appearance.stripeColorCount : appearance.pattern === "dots" ? 1 : 0;
@@ -44,12 +41,10 @@ export const ControlPanel = memo(function ControlPanel({
     : appearance.pattern === "dots"
       ? "도트 색상"
       : `선 색상 ${activeColorTarget + 1}`;
-  const [hexInput, setHexInput] = useState(selectedColor);
   const upperSelected = useMemo(() => GARMENTS.find((item) => item.id === outfit.upperId)!, [outfit.upperId]);
   const dressActive = upperSelected.slot === "onePiece";
   const lowerSelected = useMemo(() => outfit.lowerId ? GARMENTS.find((item) => item.id === outfit.lowerId) ?? null : null, [outfit.lowerId]);
 
-  useEffect(() => setHexInput(selectedColor), [selectedColor]);
   const updateColor = (color: string) => {
     if (activeColorTarget === "base") {
       onAppearanceChange({ ...appearance, baseColor: color });
@@ -58,12 +53,6 @@ export const ControlPanel = memo(function ControlPanel({
     const stripeColors: GarmentAppearance["stripeColors"] = [...appearance.stripeColors];
     stripeColors[activeColorTarget] = color;
     onAppearanceChange({ ...appearance, stripeColors });
-  };
-  const commitHex = () => {
-    const normalized = normalizeHex(hexInput);
-    if (!normalized) return setHexInput(selectedColor);
-    updateColor(normalized);
-    onColorCommit(normalized);
   };
   const switchEditor = (slot: EditorSlot) => onEditorSlotChange(slot);
 
@@ -106,8 +95,7 @@ export const ControlPanel = memo(function ControlPanel({
           <button type="button" role="tab" aria-selected={activeColorTarget === "base"} className={activeColorTarget === "base" ? "active" : ""} onClick={() => setColorTarget("base")}><span style={{ background: appearance.baseColor }} />{ko.panel.baseColor}</button>
           {appearance.stripeColors.slice(0, visibleStripeColors).map((color, index) => <button key={`stripe-color-${index + 1}`} type="button" role="tab" aria-selected={activeColorTarget === index} className={activeColorTarget === index ? "active" : ""} onClick={() => setColorTarget(index as 0 | 1 | 2)}><span style={{ background: color }} />{appearance.pattern === "dots" ? "도트 색상" : `선 색상 ${index + 1}`}</button>)}
         </div>
-        <HsvColorPicker color={selectedColor} label={selectedColorLabel} onChange={updateColor} onCommit={onColorCommit} />
-        <div className="color-meta-row"><label className="hex-field"><span>{ko.panel.hex}</span><input value={hexInput} maxLength={7} spellCheck={false} aria-label="HEX 값" onChange={(event) => setHexInput(event.target.value.toUpperCase())} onBlur={commitHex} onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }} /></label><div className="recent-colors"><span>{ko.panel.recent}</span><div>{recentColors.slice(0, 4).map((color) => <button key={color} type="button" className="color-swatch" style={{ background: color }} aria-label={`최근 색상 ${color}`} onClick={() => updateColor(color)} />)}</div></div></div>
+        <ColorPresetPicker color={selectedColor} label={selectedColorLabel} onChange={updateColor} />
       </section>
     </div>
   </aside>;

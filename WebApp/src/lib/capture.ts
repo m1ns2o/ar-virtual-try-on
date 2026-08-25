@@ -1,3 +1,5 @@
+import { fitMediaToViewport, type MediaFitMode } from "./coordinates";
+
 export async function captureTryOn(
   video: HTMLVideoElement,
   webglCanvas: HTMLCanvasElement,
@@ -14,24 +16,29 @@ export async function captureTryOn(
   const context = output.getContext("2d");
   if (!context) throw new Error("Capture canvas is unavailable.");
 
-  const sourceAspect = video.videoWidth / video.videoHeight;
-  const targetAspect = width / height;
-  let sourceX = 0;
-  let sourceY = 0;
-  let sourceWidth = video.videoWidth;
-  let sourceHeight = video.videoHeight;
-  if (sourceAspect > targetAspect) {
-    sourceWidth = video.videoHeight * targetAspect;
-    sourceX = (video.videoWidth - sourceWidth) * 0.5;
-  } else {
-    sourceHeight = video.videoWidth / targetAspect;
-    sourceY = (video.videoHeight - sourceHeight) * 0.5;
-  }
+  const fitMode: MediaFitMode = window.getComputedStyle(video).objectFit === "contain" ? "contain" : "cover";
+  const fitted = fitMediaToViewport(
+    { width: video.videoWidth, height: video.videoHeight },
+    { width, height },
+    fitMode,
+  );
 
+  context.fillStyle = "#10120e";
+  context.fillRect(0, 0, width, height);
   context.save();
   context.translate(width, 0);
   context.scale(-1, 1);
-  context.drawImage(video, sourceX, sourceY, sourceWidth, sourceHeight, 0, 0, width, height);
+  context.drawImage(
+    video,
+    0,
+    0,
+    video.videoWidth,
+    video.videoHeight,
+    fitted.x,
+    fitted.y,
+    fitted.width,
+    fitted.height,
+  );
   context.restore();
   context.drawImage(webglCanvas, 0, 0, width, height);
 

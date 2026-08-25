@@ -32,6 +32,15 @@ describe("mapNormalizedToStage", () => {
     expect(mapped.x).toBeCloseTo(-4 / 3);
   });
 
+  it("accounts for object-contain letterboxing", () => {
+    const mapped = mapNormalizedToStage(
+      { x: 0.5, y: 0 },
+      { ...base, frameWidth: 400, frameHeight: 300, fitMode: "contain" },
+    );
+    expect(mapped.x).toBeCloseTo(0);
+    expect(mapped.y).toBeCloseTo(0.75);
+  });
+
   it("supports right-angle display rotation", () => {
     const mapped = mapNormalizedToStage(
       { x: 0, y: 0 },

@@ -23,6 +23,7 @@ import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.j
 
 import { deformGarmentPositions, type GeometryBounds } from "../lib/deform";
 import { buildGarmentModelFitFrame, type GarmentModelFitFrame } from "../lib/garmentFitFrame";
+import { resolveGarmentSurface } from "../lib/garmentSurface";
 import type { GarmentAppearance, GarmentDefinition, GarmentFit } from "../types/pose";
 
 interface Props {
@@ -46,7 +47,6 @@ interface LoadedGarment {
   fitFrame: GarmentModelFitFrame;
   materials: MeshStandardMaterial[];
   bindings: GeometryBinding[];
-  baseTexture: Texture | null;
   normalTexture: Texture | null;
   detailTexture: Texture | null;
 }
@@ -129,19 +129,17 @@ async function loadGarment(definition: GarmentDefinition): Promise<LoadedGarment
   const size = box.getSize(new Vector3());
   object.position.sub(center);
   object.updateMatrixWorld(true);
-  const [baseTexture, normalTexture, detailTexture] = await Promise.all([
-    optionalTexture(definition.texturePath, true),
+  const [normalTexture, detailTexture] = await Promise.all([
     optionalTexture(definition.normalTexturePath),
     optionalTexture(definition.detailTexturePath),
   ]);
   const fitFrame = buildGarmentModelFitFrame(size, definition.slot);
-  return { definition, object, size, fitFrame, materials, bindings, baseTexture, normalTexture, detailTexture };
+  return { definition, object, size, fitFrame, materials, bindings, normalTexture, detailTexture };
 }
 
 function disposeLoaded(loaded: LoadedGarment) {
   loaded.bindings.forEach(({ geometry }) => geometry.dispose());
   loaded.materials.forEach((material) => material.dispose());
-  loaded.baseTexture?.dispose();
   loaded.normalTexture?.dispose();
   loaded.detailTexture?.dispose();
 }
@@ -272,9 +270,10 @@ function GarmentActor({ loaded, appearance, fit }: { loaded: LoadedGarment; appe
   useEffect(() => {
     patternRef.current?.dispose();
     patternRef.current = patternAppearance.pattern === "none" ? null : patternTexture(patternAppearance);
+    const surface = resolveGarmentSurface(patternAppearance.baseColor, patternRef.current);
     loaded.materials.forEach((material) => {
-      material.color.set(patternAppearance.pattern === "none" ? patternAppearance.baseColor : "#ffffff");
-      material.map = patternRef.current ?? loaded.baseTexture;
+      material.color.set(surface.color);
+      material.map = surface.colorMap;
       material.normalMap = loaded.normalTexture;
       material.roughnessMap = loaded.detailTexture;
       material.needsUpdate = true;

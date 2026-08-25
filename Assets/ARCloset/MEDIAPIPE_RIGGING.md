@@ -34,7 +34,6 @@ Then open `Assets/ARCloset/Scenes/ARClosetDemo.unity` in Unity and press Play.
 - `2`: Fisherman sweater
 - `3`: Wool pants
 - `4`: Short-sleeve flapper dress
-- `5`: High-neck short-sleeve dress
 - `C`: Switch webcam device
 - `D`: Toggle the debug skeleton overlay
 - `M`: Mirror the webcam preview and MediaPipe input together
